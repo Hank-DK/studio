@@ -43,7 +43,7 @@ export function analyzeMorseAudio(
         const source = offlineContext.createBufferSource();
         source.buffer = decodedAudio;
 
-        // BiquadFilter to isolate the morse tone frequency
+        // BiquadFilter to isolate the morse tone frequency (noise reduction)
         const bandpass = offlineContext.createBiquadFilter();
         bandpass.type = 'bandpass';
         bandpass.frequency.value = 700; // Standard morse tone frequency
@@ -182,8 +182,7 @@ function signalsToMorse(signals: Signal[]): string {
           morseString += ' '; // Character space
         }
         // Shorter spaces (between dits and dahs within a character) are implied
-        // and don't need an explicit character in the string. The previous logic added
-        // too many spaces.
+        // and don't need an explicit character in the string.
       }
     }
   }
