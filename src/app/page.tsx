@@ -11,6 +11,7 @@ import { Progress } from '@/components/ui/progress';
 import { analyzeMorseAudio } from '@/lib/audio-analyzer';
 import { decodeMorse } from '@/lib/morse-decoder';
 import type { ProcessStep } from '@/lib/types';
+import WaveformDisplay from '@/components/waveform-display';
 
 
 type AppState = 'idle' | 'analyzing' | 'finished' | 'error';
@@ -188,6 +189,12 @@ export default function Home() {
                 )}
               </div>
             </label>
+            {audioFile && (
+                <div className="w-full">
+                    <p className="text-sm font-medium text-center mb-2 text-muted-foreground">音訊波形圖</p>
+                    <WaveformDisplay file={audioFile} />
+                </div>
+            )}
             <Button onClick={handleDecode} disabled={!audioFile}>
               <Check className="mr-2 h-4 w-4" />
               解碼音訊
