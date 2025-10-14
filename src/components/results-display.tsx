@@ -29,7 +29,11 @@ export default function ResultsDisplay({ results }: ResultsDisplayProps) {
             <CardTitle className="text-lg">偵測到的摩斯密碼</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="font-code text-accent text-lg break-words" aria-label="Morse Code">
+            <p 
+              className="font-code text-accent text-lg break-words" 
+              style={{ whiteSpace: 'pre-wrap' }}
+              aria-label="Morse Code"
+            >
               {results.ciphertext}
             </p>
           </CardContent>
