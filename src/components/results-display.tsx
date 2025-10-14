@@ -2,7 +2,6 @@
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
 import { RotateCw, CheckCircle } from 'lucide-react';
 import { motion } from 'framer-motion';
 
@@ -59,7 +58,7 @@ export default function ResultsDisplay({ results, onReset }: ResultsDisplayProps
       <div className="mt-8 text-center">
         <Button onClick={onReset} size="lg">
           <RotateCw className="mr-2 h-4 w-4" />
-          Decode Another File
+          Decode Another
         </Button>
       </div>
     </motion.div>

@@ -4,7 +4,7 @@ import { Toaster } from "@/components/ui/toaster"
 
 export const metadata: Metadata = {
   title: 'Morse Decoder Pro',
-  description: 'Upload morse code audio to decode into text.',
+  description: 'Enter morse code to decode into text.',
 };
 
 export default function RootLayout({
