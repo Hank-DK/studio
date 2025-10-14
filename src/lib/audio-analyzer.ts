@@ -89,7 +89,6 @@ function detectSignalsFromBuffer(
     const signals: Signal[] = [];
     const sampleRate = buffer.sampleRate;
     
-    // We analyze the raw buffer data from the offline context
     const channelData = buffer.getChannelData(0); // Assuming mono
     let lastSignal: 'on' | 'off' = 'off';
     let signalStartTime = 0;
@@ -107,16 +106,14 @@ function detectSignalsFromBuffer(
             sumOfSquares += chunk[j] * chunk[j];
         }
         const rms = Math.sqrt(sumOfSquares / chunk.length);
-        
-        // A very simplified dB calculation from RMS amplitude
-        const levelDb = 20 * Math.log10(rms);
+        const levelDb = 20 * Math.log10(rms || 1e-9); // Use a small floor to avoid log(0)
         
         const currentSignal: 'on' | 'off' = levelDb > MIN_SIGNAL_DB ? 'on' : 'off';
         const currentTime = chunkStart / sampleRate;
 
         if (currentSignal !== lastSignal) {
             const signalDuration = currentTime - signalStartTime;
-            // Ignore very short glitches, which are common in audio processing
+            // Ignore very short glitches
             if (signalDuration > 0.015) { 
                  signals.push({ type: lastSignal, duration: signalDuration });
             }
@@ -156,13 +153,16 @@ function signalsToMorse(signals: Signal[]): string {
   }
 
   // Determine the dit length - it should be the shortest "on" signal.
-  // Using reduce can be risky if the first signal is a glitch. A sorted approach is safer.
+  // A sorted approach is safer.
   const sortedOnDurations = onSignals.map(s => s.duration).sort((a, b) => a - b);
   const ditLength = sortedOnDurations[0];
   
   // If ditLength is excessively small, it's likely noise.
   if (ditLength < 0.02) {
-      return '';
+      // Try to find a more reasonable dit length if the absolute minimum is noisy
+      const moreReasonableDit = sortedOnDurations.find(d => d > 0.02);
+      if (!moreReasonableDit) return '';
+      // It's better to stick with the shortest signal that is not noise
   }
 
   const dashThreshold = ditLength * DASH_TO_DIT_RATIO;
