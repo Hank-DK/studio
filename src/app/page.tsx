@@ -8,8 +8,8 @@ import { Upload, X, Check, Loader } from 'lucide-react';
 import ResultsDisplay from '@/components/results-display';
 import MorseIcon from '@/components/morse-icon';
 import { Progress } from '@/components/ui/progress';
-import { decodeMorse } from '@/lib/morse-decoder';
 import { analyzeMorseAudio } from '@/lib/audio-analyzer';
+import { decodeMorse } from '@/lib/morse-decoder';
 import type { ProcessStep } from '@/lib/types';
 
 
@@ -63,23 +63,24 @@ export default function Home() {
     setError(null);
     
     const initialSteps: ProcessStep[] = [
-      { name: 'Analyzing Audio', status: 'in-progress' },
-      { name: 'Decoding Morse', status: 'pending' },
-      { name: 'Finished', status: 'pending' },
+      { name: '分析音訊中', status: 'in-progress' },
+      { name: '解碼摩斯密碼', status: 'pending' },
+      { name: '完成', status: 'pending' },
     ];
     setSteps(initialSteps);
 
     try {
       const morseText = await analyzeMorseAudio(audioFile, (p) => {
-        setProgress(p * 50); // analysis is first 50%
+        // analysis is first 90%
+        setProgress(p * 90); 
       });
       
-      setSteps(prev => prev.map(s => s.name === 'Analyzing Audio' ? {...s, status: 'completed'} : s));
-      setSteps(prev => prev.map(s => s.name === 'Decoding Morse' ? {...s, status: 'in-progress'} : s));
-      setProgress(75); // move to next step progress
+      setSteps(prev => prev.map(s => s.name === '分析音訊中' ? {...s, status: 'completed'} : s));
+      setSteps(prev => prev.map(s => s.name === '解碼摩斯密碼' ? {...s, status: 'in-progress'} : s));
+      setProgress(95);
 
       if (!morseText) {
-        throw new Error("Could not detect morse code in the audio. Please check the audio file.");
+        throw new Error("在音訊中偵測不到摩斯密碼。請檢查音訊檔案。");
       }
 
       const plaintext = decodeMorse(morseText);
@@ -88,14 +89,14 @@ export default function Home() {
         plaintext: plaintext,
       });
 
-      setSteps(prev => prev.map(s => s.name === 'Decoding Morse' ? {...s, status: 'completed'} : s));
-      setSteps(prev => prev.map(s => s.name === 'Finished' ? {...s, status: 'completed'} : s));
+      setSteps(prev => prev.map(s => s.name === '解碼摩斯密碼' ? {...s, status: 'completed'} : s));
+      setSteps(prev => prev.map(s => s.name === '完成' ? {...s, status: 'completed'} : s));
       setProgress(100);
 
       setAppState('finished');
 
     } catch (e: any) {
-      setError(e.message || 'An unknown error occurred during analysis.');
+      setError(e.message || '分析過程中發生未知錯誤。');
       setAppState('error');
       setSteps(prev => prev.map(s => s.status === 'in-progress' ? {...s, status: 'error'} : s));
     }
@@ -105,8 +106,8 @@ export default function Home() {
   const renderAnalysisState = () => (
     <div className="flex flex-col items-center justify-center text-center gap-4">
       <Loader className="h-12 w-12 text-primary animate-spin" />
-      <h2 className="text-xl font-semibold">Analyzing Audio...</h2>
-      <p className="text-muted-foreground">Please wait while we process the audio file.</p>
+      <h2 className="text-xl font-semibold">分析音訊中...</h2>
+      <p className="text-muted-foreground">請稍候，我們正在處理您的音訊檔案。</p>
       <Progress value={progress} className="w-full" />
       <div className="w-full text-left mt-2">
         {steps.map((step, index) => (
@@ -137,10 +138,10 @@ export default function Home() {
         return (
           <div className="text-center">
             <X className="h-12 w-12 text-destructive mx-auto mb-4" />
-            <h2 className="text-xl font-bold text-destructive">Analysis Failed</h2>
+            <h2 className="text-xl font-bold text-destructive">分析失敗</h2>
             <p className="text-muted-foreground mt-2">{error}</p>
             <Button onClick={handleReset} className="mt-6" variant="outline">
-              Try Again
+              再試一次
             </Button>
           </div>
         )
@@ -161,12 +162,12 @@ export default function Home() {
                    <div className="text-center">
                      <Check className="h-8 w-8 text-green-400 mx-auto" />
                      <p className="font-semibold">{audioFile.name}</p>
-                     <p className="text-xs text-muted-foreground">Click to change file</p>
+                     <p className="text-xs text-muted-foreground">點擊以更換檔案</p>
                    </div>
                 ) : (
                   <div className="text-center text-muted-foreground">
                     <Upload className="h-8 w-8 mx-auto" />
-                    <p>Click to upload audio file</p>
+                    <p>點擊以上傳音訊檔案</p>
                     <p className="text-xs">(.mp3, .wav, etc.)</p>
                   </div>
                 )}
@@ -174,7 +175,7 @@ export default function Home() {
             </label>
             <Button onClick={handleDecode} disabled={!audioFile}>
               <Check className="mr-2 h-4 w-4" />
-              Decode Audio
+              解碼音訊
             </Button>
           </div>
         );
@@ -187,10 +188,10 @@ export default function Home() {
         <header className="flex flex-col items-center text-center mb-8">
           <MorseIcon className="w-16 h-16 mb-4 text-primary" />
           <h1 className="text-4xl font-bold font-headline tracking-tight text-foreground sm:text-5xl">
-            Morse Audio Decoder
+            摩斯密碼音訊解碼器
           </h1>
           <p className="mt-2 text-lg text-muted-foreground max-w-md">
-            Upload an audio file containing morse code to translate it into plain text.
+            上傳包含摩斯密碼的音訊檔案，將其翻譯成純文字。
           </p>
         </header>
 

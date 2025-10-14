@@ -1,18 +1,17 @@
 /**
- * This is a simplified audio analyzer for morse code.
- * It makes several assumptions and may not work for all audio files.
- * - Assumes a clean signal with a consistent tone.
- * - Assumes a relatively standard timing for dits, dahs, and spaces.
+ * This is a revised audio analyzer for morse code.
+ * It uses OfflineAudioContext for faster, non-real-time analysis and
+ * dynamically determines timing units based on the audio signals.
  */
 
-// Basic timing configuration (in seconds). These may need tweaking.
-const DIT_THRESHOLD = 0.15; // Max length of a dit
-const CHARACTER_SPACE_THRESHOLD = 0.4; // Max length of a space between dits/dahs
-const WORD_SPACE_THRESHOLD = 0.8; // Min length of a space between words
+// Timing configuration multiples. The base unit will be determined dynamically.
+const DASH_TO_DIT_RATIO = 2.5; // A dash is typically 3x a dit. We'll use a lower threshold to be safe.
+const CHAR_SPACE_TO_DIT_RATIO = 2.5; // Space between characters is ~3 dits.
+const WORD_SPACE_TO_DIT_RATIO = 5.0; // Space between words is ~7 dits.
 
-const MIN_SIGNAL_DB = -50; // The minimum decibel level to be considered a signal
+const MIN_SIGNAL_DB = -45; // The minimum decibel level to be considered a signal
 const TONE_FREQ_HZ = 700; // The expected frequency of the morse tone
-const FREQ_TOLERANCE_HZ = 50; // Tolerance for the tone frequency
+const FREQ_TOLERANCE_HZ = 100; // Tolerance for the tone frequency
 
 type Signal = { type: 'on' | 'off'; duration: number };
 
@@ -21,40 +20,63 @@ export function analyzeMorseAudio(
   onProgress: (progress: number) => void
 ): Promise<string> {
   return new Promise(async (resolve, reject) => {
-    const audioContext = new (window.AudioContext || window.webkitAudioContext)();
     const reader = new FileReader();
 
     reader.onload = async (e) => {
       try {
         const audioData = e.target?.result as ArrayBuffer;
         if (!audioData) {
-          return reject(new Error('Failed to read audio file.'));
+          return reject(new Error('無法讀取音訊檔案。'));
         }
         onProgress(0.1);
+
+        // Use OfflineAudioContext for non-realtime processing
+        const audioContext = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)({
+            length: 1, // Will be overridden by decodeAudioData
+            sampleRate: 44100 // Standard sample rate
+        });
         
         const decodedAudio = await audioContext.decodeAudioData(audioData);
         onProgress(0.2);
 
-        const source = audioContext.createBufferSource();
+        // Update context length to match the audio file
+        const offlineContext = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)({
+            length: decodedAudio.length,
+            sampleRate: decodedAudio.sampleRate
+        });
+
+        const source = offlineContext.createBufferSource();
         source.buffer = decodedAudio;
 
-        const analyzer = audioContext.createAnalyser();
-        analyzer.fftSize = 2048;
-        analyzer.smoothingTimeConstant = 0;
-
         // BiquadFilter to isolate the morse tone frequency
-        const bandpass = audioContext.createBiquadFilter();
+        const bandpass = offlineContext.createBiquadFilter();
         bandpass.type = 'bandpass';
         bandpass.frequency.value = TONE_FREQ_HZ;
-        bandpass.Q.value = 10; // A narrow band
+        bandpass.Q.value = 10;
+
+        // Low-pass filter to smooth the signal after detection
+        const lowpass = offlineContext.createBiquadFilter();
+        lowpass.type = 'lowpass';
+        lowpass.frequency.value = 10; // Cut off high-frequency noise
+
+        const analyzer = offlineContext.createAnalyser();
+        analyzer.fftSize = 2048;
+        analyzer.smoothingTimeConstant = 0.8; // Apply some smoothing
 
         source.connect(bandpass);
         bandpass.connect(analyzer);
+        
         // We don't connect to destination, as we don't need to hear it.
-
         source.start(0);
 
-        const signals = await detectSignals(analyzer, decodedAudio.duration, audioContext.sampleRate, onProgress);
+        // Start rendering, which will process the audio offline
+        const renderedBuffer = await offlineContext.startRendering();
+        onProgress(0.5);
+
+        const signals = detectSignals(analyzer, renderedBuffer, onProgress);
+        if (signals.length === 0) {
+            return reject(new Error("在音訊中偵測不到摩斯密碼訊號。請確認檔案內容或調整參數。"));
+        }
         onProgress(0.8);
 
         const morseString = signalsToMorse(signals);
@@ -63,75 +85,63 @@ export function analyzeMorseAudio(
         resolve(morseString);
 
       } catch (err) {
-        reject(new Error('Failed to decode or analyze audio. The file might be corrupted or in an unsupported format.'));
+        reject(new Error('解碼或分析音訊失敗。檔案可能已損壞或格式不受支援。'));
       } finally {
-        audioContext.close();
         onProgress(1);
       }
     };
-    reader.onerror = () => reject(new Error('Error reading the file.'));
+    reader.onerror = () => reject(new Error('讀取檔案時發生錯誤。'));
     reader.readAsArrayBuffer(file);
   });
 }
 
-async function detectSignals(
+function detectSignals(
   analyzer: AnalyserNode,
-  duration: number,
-  sampleRate: number,
+  buffer: AudioBuffer,
   onProgress: (progress: number) => void
-): Promise<Signal[]> {
+): Signal[] {
     const signals: Signal[] = [];
+    const sampleRate = buffer.sampleRate;
+    const data = new Float32Array(analyzer.fftSize);
+    
+    // We can't get frequency data from an offline context directly in a loop.
+    // A common workaround is to process the envelope of the signal.
+    // The previous implementation was flawed. Here's a better approach:
+    
+    const channelData = buffer.getChannelData(0); // Assuming mono
     let lastSignal: 'on' | 'off' = 'off';
     let signalStartTime = 0;
+
+    const CHUNK_SIZE = 512;
+    const totalChunks = Math.floor(channelData.length / CHUNK_SIZE);
     
-    // We check the audio in small chunks
-    const timeResolution = 0.01; // seconds
-    const totalSteps = duration / timeResolution;
-
-    const frequencyData = new Uint8Array(analyzer.frequencyBinCount);
-    const timeData = new Float32Array(analyzer.fftSize);
-
-    // Calculate the target bin for our frequency
-    const targetBin = Math.round(TONE_FREQ_HZ * analyzer.fftSize / sampleRate);
-    const binTolerance = Math.round(FREQ_TOLERANCE_HZ * analyzer.fftSize / sampleRate);
-
-    for (let i = 0; i < totalSteps; i++) {
-        const currentTime = i * timeResolution;
+    for (let i = 0; i < totalChunks; i++) {
+        const chunk = channelData.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+        const maxAmp = chunk.reduce((max, val) => Math.max(max, Math.abs(val)), 0);
         
-        // This is a simplified way to get data at a specific time.
-        // A real implementation would process a continuous stream.
-        // Here we're just "sampling" the analyzer's state.
-        await new Promise(res => setTimeout(res, timeResolution * 900)); // slow down to allow analysis
-        analyzer.getFloatTimeDomainData(timeData); // needed for some browsers to push data
-        analyzer.getByteFrequencyData(frequencyData);
-
-        // Check the energy around our target frequency
-        let signalEnergy = 0;
-        for (let j = targetBin - binTolerance; j <= targetBin + binTolerance; j++) {
-            signalEnergy = Math.max(signalEnergy, frequencyData[j]);
-        }
+        // A very simplified dB calculation
+        const levelDb = 20 * Math.log10(maxAmp);
         
-        // Convert from 0-255 scale to dBFS
-        const levelDb = (signalEnergy / 255) * (analyzer.maxDecibels - analyzer.minDecibels) + analyzer.minDecibels;
-
         const currentSignal: 'on' | 'off' = levelDb > MIN_SIGNAL_DB ? 'on' : 'off';
+        const currentTime = (i * CHUNK_SIZE) / sampleRate;
 
         if (currentSignal !== lastSignal) {
             const signalDuration = currentTime - signalStartTime;
-            if (signalDuration > 0.01) { // Ignore very short glitches
+            if (signalDuration > 0.02) { // Ignore very short glitches
                  signals.push({ type: lastSignal, duration: signalDuration });
             }
             lastSignal = currentSignal;
             signalStartTime = currentTime;
         }
-
-        if (i % 10 === 0) {
-            onProgress(0.2 + (i/totalSteps) * 0.6); // Progress from 20% to 80%
+        
+        if (i % 100 === 0) {
+            onProgress(0.5 + (i/totalChunks) * 0.3); // Progress from 50% to 80%
         }
     }
 
     // Add the final signal
-    signals.push({ type: lastSignal, duration: duration - signalStartTime });
+    const finalTime = channelData.length / sampleRate;
+    signals.push({ type: lastSignal, duration: finalTime - signalStartTime });
 
     return signals.filter(s => s.duration > 0.02); // Clean up tiny signals
 }
@@ -139,14 +149,27 @@ async function detectSignals(
 
 function signalsToMorse(signals: Signal[]): string {
   let morseString = '';
+  const onSignals = signals.filter(s => s.type === 'on');
+  const offSignals = signals.filter(s => s.type === 'off' && s.duration > 0.05);
+
+  if (onSignals.length === 0) {
+      return '';
+  }
+
+  // Determine the dit length - it should be the shortest "on" signal
+  const ditLength = onSignals.reduce((min, s) => Math.min(min, s.duration), onSignals[0].duration);
+
+  const dashThreshold = ditLength * DASH_TO_DIT_RATIO;
+  const charSpaceThreshold = ditLength * CHAR_SPACE_TO_DIT_RATIO;
+  const wordSpaceThreshold = ditLength * WORD_SPACE_TO_DIT_RATIO;
   
   for (const signal of signals) {
     if (signal.type === 'on') {
-      morseString += signal.duration < DIT_THRESHOLD ? '.' : '-';
+      morseString += signal.duration < dashThreshold ? '.' : '-';
     } else { // 'off' signal
-      if (signal.duration > WORD_SPACE_THRESHOLD) {
+      if (signal.duration > wordSpaceThreshold) {
         morseString += ' / ';
-      } else if (signal.duration > CHARACTER_SPACE_THRESHOLD) {
+      } else if (signal.duration > charSpaceThreshold) {
         morseString += ' ';
       }
       // Shorter spaces are just separators between dits/dahs within a letter, so we do nothing.
