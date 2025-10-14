@@ -151,13 +151,12 @@ function signalsToMorse(signals: Signal[]): string {
       return '';
   }
 
-  // Find the shortest 'on' signal duration to act as the base unit (dit)
   const sortedOnDurations = onSignals.map(s => s.duration).sort((a, b) => a - b);
-  const ditLength = sortedOnDurations[0];
+  let ditLength = sortedOnDurations[0];
   
-  if (ditLength < 0.02) { // Guard against impossibly short dits from noise
-      const moreReasonableDit = sortedOnDurations.find(d => d > 0.02);
-      if (!moreReasonableDit) return ''; // Can't establish a base unit
+  if (ditLength < 0.02) { 
+      ditLength = sortedOnDurations.find(d => d > 0.02) || ditLength;
+      if (!ditLength) return '';
   }
 
   const dashThreshold = ditLength * DASH_TO_DIT_RATIO;
@@ -173,18 +172,18 @@ function signalsToMorse(signals: Signal[]): string {
       const prevSignal = i > 0 ? signals[i-1] : null;
       const nextSignal = i < signals.length - 1 ? signals[i+1] : null;
 
-      // Only consider spaces that are between two 'on' signals
       if (prevSignal && prevSignal.type === 'on' && nextSignal && nextSignal.type === 'on') {
         if (signal.duration > wordSpaceThreshold) {
           morseString += ' / '; // Word space
         } else if (signal.duration > charSpaceThreshold) {
           morseString += ' '; // Character space
+        } else {
+           // This is a space between dits/dahs within a character
+           morseString += ' '; 
         }
-        // Shorter spaces are just separators between dits/dahs within a letter, so we do nothing.
       }
     }
   }
 
-  // Clean up extra spaces that might have been formed.
   return morseString.replace(/\s\s+/g, ' ').trim();
 }
