@@ -30,7 +30,7 @@ export function analyzeMorseAudio(
 
         // Use a dummy AudioContext to decode the data first to get its properties
         const initialContext = new (window.AudioContext || window.webkitAudioContext)();
-        const decodedAudio = await initialContext.decodeAudioData(audioData);
+        const decodedAudio = await initialContext.decodeAudioData(audioData.slice(0));
         await initialContext.close();
         onProgress(0.2);
 
@@ -49,8 +49,9 @@ export function analyzeMorseAudio(
         bandpass.frequency.value = 700; // Standard morse tone frequency
         bandpass.Q.value = 5; // A moderate Q value to capture slight variations
 
+        // Correctly chain the nodes: source -> bandpass -> destination
         source.connect(bandpass);
-        bandpass.connect(offlineContext.destination); // Connect to destination for rendering
+        bandpass.connect(offlineContext.destination);
         
         source.start(0);
         onProgress(0.3);
