@@ -151,34 +151,39 @@ function signalsToMorse(signals: Signal[]): string {
       return '';
   }
 
+  // Find the shortest 'on' signal duration to act as the base unit (dit)
   const sortedOnDurations = onSignals.map(s => s.duration).sort((a, b) => a - b);
   const ditLength = sortedOnDurations[0];
   
-  if (ditLength < 0.02) {
+  if (ditLength < 0.02) { // Guard against impossibly short dits from noise
       const moreReasonableDit = sortedOnDurations.find(d => d > 0.02);
-      if (!moreReasonableDit) return '';
+      if (!moreReasonableDit) return ''; // Can't establish a base unit
   }
 
   const dashThreshold = ditLength * DASH_TO_DIT_RATIO;
   const charSpaceThreshold = ditLength * CHAR_SPACE_TO_DIT_RATIO;
   const wordSpaceThreshold = ditLength * WORD_SPACE_TO_DIT_RATIO;
   
-  signals.forEach((signal, index) => {
+  for (let i = 0; i < signals.length; i++) {
+    const signal = signals[i];
+
     if (signal.type === 'on') {
       morseString += signal.duration < dashThreshold ? '.' : '-';
-    } else { // 'off' signal
-      const nextSignal = signals[index + 1];
-      // Only add spaces if there's a following signal. Prevents trailing spaces.
-      if (nextSignal && nextSignal.type === 'on') {
-         if (signal.duration > wordSpaceThreshold) {
-          morseString += ' / ';
+    } else { // 'off' signal - this is a space
+      const prevSignal = i > 0 ? signals[i-1] : null;
+      const nextSignal = i < signals.length - 1 ? signals[i+1] : null;
+
+      // Only consider spaces that are between two 'on' signals
+      if (prevSignal && prevSignal.type === 'on' && nextSignal && nextSignal.type === 'on') {
+        if (signal.duration > wordSpaceThreshold) {
+          morseString += ' / '; // Word space
         } else if (signal.duration > charSpaceThreshold) {
-          morseString += ' ';
+          morseString += ' '; // Character space
         }
         // Shorter spaces are just separators between dits/dahs within a letter, so we do nothing.
       }
     }
-  });
+  }
 
   // Clean up extra spaces that might have been formed.
   return morseString.replace(/\s\s+/g, ' ').trim();
