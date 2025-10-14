@@ -105,9 +105,20 @@ export default function Home() {
 
   const renderAnalysisState = () => (
     <div className="flex flex-col items-center justify-center text-center gap-4">
-      <Loader className="h-12 w-12 text-primary animate-spin" />
-      <h2 className="text-xl font-semibold">分析音訊中...</h2>
-      <p className="text-muted-foreground">請稍候，我們正在處理您的音訊檔案。</p>
+      {appState === 'analyzing' && (
+        <>
+          <Loader className="h-12 w-12 text-primary animate-spin" />
+          <h2 className="text-xl font-semibold">分析音訊中...</h2>
+          <p className="text-muted-foreground">請稍候，我們正在處理您的音訊檔案。</p>
+        </>
+      )}
+      {appState === 'error' && (
+        <>
+          <X className="h-12 w-12 text-destructive" />
+          <h2 className="text-xl font-bold text-destructive">分析失敗</h2>
+        </>
+      )}
+      
       <Progress value={progress} className="w-full" />
       <div className="w-full text-left mt-2">
         {steps.map((step, index) => (
@@ -125,26 +136,30 @@ export default function Home() {
           </div>
         ))}
       </div>
+
+       {appState === 'error' && (
+        <div className="w-full mt-4">
+          <Card className="bg-destructive/10 border-destructive/50 text-left">
+            <CardContent className="p-4">
+              <p className="text-sm font-semibold text-destructive">錯誤詳情：</p>
+              <p className="text-xs text-destructive/90 font-code mt-2 break-all">{error}</p>
+            </CardContent>
+          </Card>
+          <Button onClick={handleReset} className="mt-6" variant="outline">
+            再試一次
+          </Button>
+        </div>
+      )}
     </div>
   );
   
   const renderContent = () => {
     switch(appState) {
       case 'analyzing':
+      case 'error':
         return renderAnalysisState();
       case 'finished':
         return <ResultsDisplay results={results} onReset={handleReset} />;
-      case 'error':
-        return (
-          <div className="text-center">
-            <X className="h-12 w-12 text-destructive mx-auto mb-4" />
-            <h2 className="text-xl font-bold text-destructive">分析失敗</h2>
-            <p className="text-muted-foreground mt-2">{error}</p>
-            <Button onClick={handleReset} className="mt-6" variant="outline">
-              再試一次
-            </Button>
-          </div>
-        )
       case 'idle':
       default:
         return (
