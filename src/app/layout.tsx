@@ -3,8 +3,8 @@ import './globals.css';
 import { Toaster } from "@/components/ui/toaster"
 
 export const metadata: Metadata = {
-  title: 'Morse Decoder Pro',
-  description: 'Enter morse code to decode into text.',
+  title: 'Morse Audio Decoder',
+  description: 'Upload an audio file to decode morse code into text.',
 };
 
 export default function RootLayout({

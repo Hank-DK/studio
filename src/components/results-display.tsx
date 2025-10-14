@@ -3,7 +3,6 @@
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { RotateCw, CheckCircle } from 'lucide-react';
-import { motion } from 'framer-motion';
 
 interface ResultsDisplayProps {
   results: {
@@ -19,22 +18,17 @@ export default function ResultsDisplay({ results, onReset }: ResultsDisplayProps
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5 }}
-      className="w-full"
-    >
+    <div className="w-full">
       <div className="text-center mb-6">
         <CheckCircle className="h-12 w-12 text-green-400 mx-auto mb-2" />
         <h2 className="text-2xl font-bold">Decoding Complete</h2>
         <p className="text-muted-foreground">Here are your results.</p>
       </div>
 
-      <div className="grid md:grid-cols-2 gap-6">
+      <div className="grid md:grid-cols-1 gap-6">
         <Card className="bg-muted/30">
           <CardHeader>
-            <CardTitle className="text-lg">Ciphertext (Morse)</CardTitle>
+            <CardTitle className="text-lg">Detected Morse Code</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="font-code text-accent text-lg break-words" aria-label="Morse Code">
@@ -45,7 +39,7 @@ export default function ResultsDisplay({ results, onReset }: ResultsDisplayProps
 
         <Card className="bg-muted/30">
           <CardHeader>
-            <CardTitle className="text-lg">Plaintext (Decoded)</CardTitle>
+            <CardTitle className="text-lg">Decoded Plaintext</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="font-headline text-foreground text-2xl tracking-widest" aria-label="Decoded Text">
@@ -61,6 +55,6 @@ export default function ResultsDisplay({ results, onReset }: ResultsDisplayProps
           Decode Another
         </Button>
       </div>
-    </motion.div>
+    </div>
   );
 }
