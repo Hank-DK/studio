@@ -1,18 +1,16 @@
 'use client';
 
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { RotateCw, CheckCircle } from 'lucide-react';
+import { CheckCircle } from 'lucide-react';
 
 interface ResultsDisplayProps {
   results: {
     ciphertext: string;
     plaintext: string;
   } | null;
-  onReset: () => void;
 }
 
-export default function ResultsDisplay({ results, onReset }: ResultsDisplayProps) {
+export default function ResultsDisplay({ results }: ResultsDisplayProps) {
   if (!results) {
     return null;
   }
@@ -49,12 +47,6 @@ export default function ResultsDisplay({ results, onReset }: ResultsDisplayProps
         </Card>
       </div>
 
-      <div className="mt-8 text-center">
-        <Button onClick={onReset} size="lg">
-          <RotateCw className="mr-2 h-4 w-4" />
-          解碼另一個檔案
-        </Button>
-      </div>
     </div>
   );
 }

@@ -147,22 +147,16 @@ function signalsToMorse(signals: Signal[]): string {
   let morseString = '';
   const onSignals = signals.filter(s => s.type === 'on');
   
-  // No "on" signals means no morse code.
   if (onSignals.length === 0) {
       return '';
   }
 
-  // Determine the dit length - it should be the shortest "on" signal.
-  // A sorted approach is safer.
   const sortedOnDurations = onSignals.map(s => s.duration).sort((a, b) => a - b);
   const ditLength = sortedOnDurations[0];
   
-  // If ditLength is excessively small, it's likely noise.
   if (ditLength < 0.02) {
-      // Try to find a more reasonable dit length if the absolute minimum is noisy
       const moreReasonableDit = sortedOnDurations.find(d => d > 0.02);
       if (!moreReasonableDit) return '';
-      // It's better to stick with the shortest signal that is not noise
   }
 
   const dashThreshold = ditLength * DASH_TO_DIT_RATIO;

@@ -3,7 +3,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Upload, X, Check, Loader } from 'lucide-react';
+import { Upload, X, Check, Loader, RotateCw } from 'lucide-react';
 
 import ResultsDisplay from '@/components/results-display';
 import MorseIcon from '@/components/morse-icon';
@@ -41,6 +41,8 @@ export default function Home() {
       setAppState('idle');
       setResults(null);
       setError(null);
+      setProgress(0);
+      setSteps([]);
     }
   };
 
@@ -80,7 +82,7 @@ export default function Home() {
       setSteps(prev => prev.map(s => s.name === '解碼摩斯密碼' ? {...s, status: 'in-progress'} : s));
       setProgress(95);
 
-      if (!morseText) {
+      if (!morseText || morseText.trim() === '') {
         throw new Error("在音訊中偵測不到摩斯密碼。請檢查音訊檔案。");
       }
 
@@ -103,9 +105,9 @@ export default function Home() {
     }
 
   }, [audioFile]);
-
-  const renderAnalysisState = () => (
-    <div className="flex flex-col items-center justify-center text-center gap-4">
+  
+  const renderProgressTracker = () => (
+    <div className="flex flex-col items-center justify-center text-center gap-4 w-full">
       {appState === 'analyzing' && (
         <>
           <Loader className="h-12 w-12 text-primary animate-spin" />
@@ -113,13 +115,7 @@ export default function Home() {
           <p className="text-muted-foreground">請稍候，我們正在處理您的音訊檔案。</p>
         </>
       )}
-      {appState === 'error' && (
-        <>
-          <X className="h-12 w-12 text-destructive" />
-          <h2 className="text-xl font-bold text-destructive">分析失敗</h2>
-        </>
-      )}
-      
+
       <Progress value={progress} className="w-full" />
       <div className="w-full text-left mt-2">
         {steps.map((step, index) => (
@@ -137,34 +133,20 @@ export default function Home() {
           </div>
         ))}
       </div>
-
-       {appState === 'error' && (
-        <div className="w-full mt-4">
-          <Card className="bg-destructive/10 border-destructive/50 text-left">
-            <CardContent className="p-4">
-              <p className="text-sm font-semibold text-destructive">錯誤詳情：</p>
-              <p className="text-xs text-destructive/90 font-code mt-2 break-all">{error}</p>
-            </CardContent>
-          </Card>
-          <Button onClick={handleReset} className="mt-6" variant="outline">
-            再試一次
-          </Button>
-        </div>
-      )}
     </div>
   );
-  
+
   const renderContent = () => {
-    switch(appState) {
-      case 'analyzing':
-      case 'error':
-        return renderAnalysisState();
-      case 'finished':
-        return <ResultsDisplay results={results} onReset={handleReset} />;
-      case 'idle':
-      default:
-        return (
-          <div className="flex flex-col gap-4 items-center">
+    const showWaveform = audioFile;
+    const showProgress = appState === 'analyzing' || appState === 'finished' || appState === 'error';
+    const showResults = appState === 'finished' && results;
+    const showError = appState === 'error' && error;
+    const showIdle = appState === 'idle';
+
+    return (
+      <div className="flex flex-col gap-6 items-center">
+        {showIdle && (
+          <>
             <input
               type="file"
               id="audio-upload"
@@ -189,19 +171,51 @@ export default function Home() {
                 )}
               </div>
             </label>
-            {audioFile && (
-                <div className="w-full">
-                    <p className="text-sm font-medium text-center mb-2 text-muted-foreground">音訊波形圖</p>
-                    <WaveformDisplay file={audioFile} />
-                </div>
-            )}
-            <Button onClick={handleDecode} disabled={!audioFile}>
-              <Check className="mr-2 h-4 w-4" />
-              解碼音訊
-            </Button>
+          </>
+        )}
+
+        {showWaveform && (
+            <div className="w-full">
+                <p className="text-sm font-medium text-center mb-2 text-muted-foreground">音訊波形圖</p>
+                <WaveformDisplay file={audioFile!} />
+            </div>
+        )}
+
+        {showProgress && (
+          <div className="w-full">
+            {renderProgressTracker()}
           </div>
-        );
-    }
+        )}
+
+        {showResults && <ResultsDisplay results={results} />}
+
+        {showError && (
+          <div className="w-full mt-4">
+            <Card className="bg-destructive/10 border-destructive/50 text-left">
+              <CardContent className="p-4">
+                <p className="text-sm font-semibold text-destructive">錯誤詳情：</p>
+                <p className="text-xs text-destructive/90 font-code mt-2 break-all">{error}</p>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {appState === 'idle' && (
+          <Button onClick={handleDecode} disabled={!audioFile}>
+            <Check className="mr-2 h-4 w-4" />
+            解碼音訊
+          </Button>
+        )}
+        
+        {(appState === 'finished' || appState === 'error') && (
+           <Button onClick={handleReset} className="mt-6" variant="outline">
+             <RotateCw className="mr-2 h-4 w-4" />
+             再試一次
+           </Button>
+        )}
+
+      </div>
+    );
   }
 
   return (
