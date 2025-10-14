@@ -10,8 +10,6 @@ const CHAR_SPACE_TO_DIT_RATIO = 2.5; // Space between characters is ~3 dits.
 const WORD_SPACE_TO_DIT_RATIO = 5.0; // Space between words is ~7 dits.
 
 const MIN_SIGNAL_DB = -45; // The minimum decibel level to be considered a signal
-const TONE_FREQ_HZ = 700; // The expected frequency of the morse tone
-const FREQ_TOLERANCE_HZ = 100; // Tolerance for the tone frequency
 
 type Signal = { type: 'on' | 'off'; duration: number };
 
@@ -30,16 +28,13 @@ export function analyzeMorseAudio(
         }
         onProgress(0.1);
 
-        // Use OfflineAudioContext for non-realtime processing
-        const audioContext = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)({
-            length: 1, // Will be overridden by decodeAudioData
-            sampleRate: 44100 // Standard sample rate
-        });
-        
-        const decodedAudio = await audioContext.decodeAudioData(audioData);
+        // Use a dummy AudioContext to decode the data first to get its properties
+        const initialContext = new (window.AudioContext || window.webkitAudioContext)();
+        const decodedAudio = await initialContext.decodeAudioData(audioData);
+        await initialContext.close();
         onProgress(0.2);
 
-        // Update context length to match the audio file
+        // Now create the OfflineAudioContext with the correct length and sample rate
         const offlineContext = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)({
             length: decodedAudio.length,
             sampleRate: decodedAudio.sampleRate
@@ -51,29 +46,20 @@ export function analyzeMorseAudio(
         // BiquadFilter to isolate the morse tone frequency
         const bandpass = offlineContext.createBiquadFilter();
         bandpass.type = 'bandpass';
-        bandpass.frequency.value = TONE_FREQ_HZ;
-        bandpass.Q.value = 10;
-
-        // Low-pass filter to smooth the signal after detection
-        const lowpass = offlineContext.createBiquadFilter();
-        lowpass.type = 'lowpass';
-        lowpass.frequency.value = 10; // Cut off high-frequency noise
-
-        const analyzer = offlineContext.createAnalyser();
-        analyzer.fftSize = 2048;
-        analyzer.smoothingTimeConstant = 0.8; // Apply some smoothing
+        bandpass.frequency.value = 700; // Standard morse tone frequency
+        bandpass.Q.value = 5; // A moderate Q value to capture slight variations
 
         source.connect(bandpass);
-        bandpass.connect(analyzer);
+        bandpass.connect(offlineContext.destination); // Connect to destination for rendering
         
-        // We don't connect to destination, as we don't need to hear it.
         source.start(0);
+        onProgress(0.3);
 
         // Start rendering, which will process the audio offline
         const renderedBuffer = await offlineContext.startRendering();
         onProgress(0.5);
-
-        const signals = detectSignals(analyzer, renderedBuffer, onProgress);
+        
+        const signals = detectSignalsFromBuffer(renderedBuffer, onProgress);
         if (signals.length === 0) {
             return reject(new Error("在音訊中偵測不到摩斯密碼訊號。請確認檔案內容或調整參數。"));
         }
@@ -95,39 +81,42 @@ export function analyzeMorseAudio(
   });
 }
 
-function detectSignals(
-  analyzer: AnalyserNode,
+function detectSignalsFromBuffer(
   buffer: AudioBuffer,
   onProgress: (progress: number) => void
 ): Signal[] {
     const signals: Signal[] = [];
     const sampleRate = buffer.sampleRate;
-    const data = new Float32Array(analyzer.fftSize);
     
-    // We can't get frequency data from an offline context directly in a loop.
-    // A common workaround is to process the envelope of the signal.
-    // The previous implementation was flawed. Here's a better approach:
-    
+    // We analyze the raw buffer data from the offline context
     const channelData = buffer.getChannelData(0); // Assuming mono
     let lastSignal: 'on' | 'off' = 'off';
     let signalStartTime = 0;
 
-    const CHUNK_SIZE = 512;
+    const CHUNK_SIZE = 256;
     const totalChunks = Math.floor(channelData.length / CHUNK_SIZE);
     
     for (let i = 0; i < totalChunks; i++) {
-        const chunk = channelData.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
-        const maxAmp = chunk.reduce((max, val) => Math.max(max, Math.abs(val)), 0);
+        const chunkStart = i * CHUNK_SIZE;
+        const chunkEnd = chunkStart + CHUNK_SIZE;
+        const chunk = channelData.slice(chunkStart, chunkEnd);
+
+        let sumOfSquares = 0;
+        for (let j = 0; j < chunk.length; j++) {
+            sumOfSquares += chunk[j] * chunk[j];
+        }
+        const rms = Math.sqrt(sumOfSquares / chunk.length);
         
-        // A very simplified dB calculation
-        const levelDb = 20 * Math.log10(maxAmp);
+        // A very simplified dB calculation from RMS amplitude
+        const levelDb = 20 * Math.log10(rms);
         
         const currentSignal: 'on' | 'off' = levelDb > MIN_SIGNAL_DB ? 'on' : 'off';
-        const currentTime = (i * CHUNK_SIZE) / sampleRate;
+        const currentTime = chunkStart / sampleRate;
 
         if (currentSignal !== lastSignal) {
             const signalDuration = currentTime - signalStartTime;
-            if (signalDuration > 0.02) { // Ignore very short glitches
+            // Ignore very short glitches, which are common in audio processing
+            if (signalDuration > 0.015) { 
                  signals.push({ type: lastSignal, duration: signalDuration });
             }
             lastSignal = currentSignal;
@@ -135,47 +124,67 @@ function detectSignals(
         }
         
         if (i % 100 === 0) {
+            // Update progress during this long-running loop
             onProgress(0.5 + (i/totalChunks) * 0.3); // Progress from 50% to 80%
         }
     }
 
-    // Add the final signal
+    // Add the final signal at the end of the audio file
     const finalTime = channelData.length / sampleRate;
-    signals.push({ type: lastSignal, duration: finalTime - signalStartTime });
+    const finalDuration = finalTime - signalStartTime;
+    if (finalDuration > 0.015) {
+      signals.push({ type: lastSignal, duration: finalDuration });
+    }
 
-    return signals.filter(s => s.duration > 0.02); // Clean up tiny signals
+    // Clean up the first signal if it's 'off', as it's just leading silence.
+    if (signals.length > 0 && signals[0].type === 'off') {
+        signals.shift();
+    }
+
+    return signals;
 }
 
 
 function signalsToMorse(signals: Signal[]): string {
   let morseString = '';
   const onSignals = signals.filter(s => s.type === 'on');
-  const offSignals = signals.filter(s => s.type === 'off' && s.duration > 0.05);
-
+  
+  // No "on" signals means no morse code.
   if (onSignals.length === 0) {
       return '';
   }
 
-  // Determine the dit length - it should be the shortest "on" signal
-  const ditLength = onSignals.reduce((min, s) => Math.min(min, s.duration), onSignals[0].duration);
+  // Determine the dit length - it should be the shortest "on" signal.
+  // Using reduce can be risky if the first signal is a glitch. A sorted approach is safer.
+  const sortedOnDurations = onSignals.map(s => s.duration).sort((a, b) => a - b);
+  const ditLength = sortedOnDurations[0];
+  
+  // If ditLength is excessively small, it's likely noise.
+  if (ditLength < 0.02) {
+      return '';
+  }
 
   const dashThreshold = ditLength * DASH_TO_DIT_RATIO;
   const charSpaceThreshold = ditLength * CHAR_SPACE_TO_DIT_RATIO;
   const wordSpaceThreshold = ditLength * WORD_SPACE_TO_DIT_RATIO;
   
-  for (const signal of signals) {
+  signals.forEach((signal, index) => {
     if (signal.type === 'on') {
       morseString += signal.duration < dashThreshold ? '.' : '-';
     } else { // 'off' signal
-      if (signal.duration > wordSpaceThreshold) {
-        morseString += ' / ';
-      } else if (signal.duration > charSpaceThreshold) {
-        morseString += ' ';
+      const nextSignal = signals[index + 1];
+      // Only add spaces if there's a following signal. Prevents trailing spaces.
+      if (nextSignal && nextSignal.type === 'on') {
+         if (signal.duration > wordSpaceThreshold) {
+          morseString += ' / ';
+        } else if (signal.duration > charSpaceThreshold) {
+          morseString += ' ';
+        }
+        // Shorter spaces are just separators between dits/dahs within a letter, so we do nothing.
       }
-      // Shorter spaces are just separators between dits/dahs within a letter, so we do nothing.
     }
-  }
+  });
 
-  // Clean up extra spaces
+  // Clean up extra spaces that might have been formed.
   return morseString.replace(/\s\s+/g, ' ').trim();
 }
