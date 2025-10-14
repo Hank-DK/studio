@@ -10,6 +10,9 @@ import FileUploader from '@/components/file-uploader';
 import StatusDisplay from '@/components/status-display';
 import ResultsDisplay from '@/components/results-display';
 import MorseIcon from '@/components/morse-icon';
+import { decodeMorse, type DecodeMorseOutput } from '@/ai/flows/decode-morse-flow';
+import { useToast } from '@/hooks/use-toast';
+
 
 type AppState = 'idle' | 'processing' | 'finished' | 'error';
 
@@ -17,19 +20,11 @@ const PROCESSING_STEPS: Omit<ProcessStep, 'status' | 'message'>[] = [
   { name: 'Initialize Decoder' },
   { name: 'Upload Audio File' },
   { name: 'Validate Audio Format' },
-  { name: 'Load Audio Signal' },
-  { name: 'Applying Denoising Filter' },
-  { name: 'Signal Segmentation' },
-  { name: 'Frequency Analysis' },
+  { name: 'Send to AI for processing' },
   { name: 'Transcribing to Ciphertext' },
   { name: 'Translating to Plaintext' },
   { name: 'Finalizing Result' },
 ];
-
-const MOCK_RESULTS = {
-  ciphertext: '.... . .-.. .-.. --- / .-- --- .-. .-.. -..',
-  plaintext: 'HELLO WORLD',
-};
 
 export default function Home() {
   const [appState, setAppState] = useState<AppState>('idle');
@@ -39,6 +34,8 @@ export default function Home() {
   const [fileName, setFileName] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [year, setYear] = useState<number>();
+  const [results, setResults] = useState<DecodeMorseOutput | null>(null);
+  const { toast } = useToast();
 
   useEffect(() => {
     setYear(new Date().getFullYear());
@@ -57,7 +54,15 @@ export default function Home() {
     setSteps(PROCESSING_STEPS.map((s) => ({ ...s, status: 'pending' })));
     setFileName(null);
     setErrorMessage(null);
+    setResults(null);
   }, []);
+  
+  const fileToDataUri = (file: File) => new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
 
   const startProcessing = useCallback(
     async (file: File) => {
@@ -65,29 +70,61 @@ export default function Home() {
 
       setAppState('processing');
       setFileName(file.name);
-      
-      const isError = Math.random() > 0.8; // 20% chance of error for demo
-      const errorStep = 5;
+      setResults(null);
+      setErrorMessage(null);
+      setSteps(PROCESSING_STEPS.map((s) => ({ ...s, status: 'pending' })));
 
-      for (let i = 0; i < PROCESSING_STEPS.length; i++) {
-        updateStep(i, { status: 'in-progress' });
-        await new Promise((resolve) => setTimeout(resolve, 300 + Math.random() * 400));
+      try {
+        updateStep(0, { status: 'in-progress' });
+        await new Promise(res => setTimeout(res, 200));
+        updateStep(0, { status: 'completed' });
+
+        updateStep(1, { status: 'in-progress' });
+        const audioDataUri = await fileToDataUri(file);
+        await new Promise(res => setTimeout(res, 200));
+        updateStep(1, { status: 'completed' });
+
+        updateStep(2, { status: 'in-progress' });
+        await new Promise(res => setTimeout(res, 200));
+        updateStep(2, { status: 'completed' });
+
+        updateStep(3, { status: 'in-progress' });
+        const decodedResults = await decodeMorse({ audioDataUri });
+        setResults(decodedResults);
+        updateStep(3, { status: 'completed' });
+
+        updateStep(4, { status: 'in-progress' });
+        await new Promise(res => setTimeout(res, 200));
+        updateStep(4, { status: 'completed' });
         
-        if (isError && i === errorStep) {
-          const errorMsg = "Failed to segment signal due to high background noise.";
-          updateStep(i, { status: 'error', message: errorMsg });
-          setErrorMessage(errorMsg)
-          setAppState('error');
-          return;
+        updateStep(5, { status: 'in-progress' });
+        await new Promise(res => setTimeout(res, 200));
+        updateStep(5, { status: 'completed' });
+
+        updateStep(6, { status: 'in-progress' });
+        await new Promise(res => setTimeout(res, 200));
+        updateStep(6, { status: 'completed' });
+
+        setAppState('finished');
+
+      } catch (e: any) {
+        console.error(e);
+        const errorMsg = e.message || "An unknown error occurred.";
+        setErrorMessage(errorMsg);
+        setAppState('error');
+        toast({
+          variant: "destructive",
+          title: "Processing Failed",
+          description: errorMsg,
+        });
+        // Find the in-progress step and mark it as error
+        const inProgressIndex = steps.findIndex(s => s.status === 'in-progress');
+        if (inProgressIndex !== -1) {
+          updateStep(inProgressIndex, { status: 'error', message: errorMsg });
         }
-
-        updateStep(i, { status: 'completed' });
       }
-
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      setAppState('finished');
     },
-    [updateStep]
+    [updateStep, toast, steps]
   );
   
   const renderContent = () => {
@@ -96,7 +133,7 @@ export default function Home() {
       case 'error':
         return <StatusDisplay steps={steps} fileName={fileName} />;
       case 'finished':
-        return <ResultsDisplay results={MOCK_RESULTS} onReset={handleReset} />;
+        return <ResultsDisplay results={results} onReset={handleReset} />;
       case 'idle':
       default:
         return <FileUploader onFileSelect={startProcessing} disabled={appState !== 'idle'} />;

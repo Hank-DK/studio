@@ -10,7 +10,7 @@ interface FileUploaderProps {
   disabled?: boolean;
 }
 
-const SUPPORTED_FORMATS = ['audio/mpeg', 'audio/mp4', 'audio/x-m4a'];
+const SUPPORTED_FORMATS = ['audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/wav', 'audio/webm'];
 
 export default function FileUploader({ onFileSelect, disabled }: FileUploaderProps) {
   const [isDragging, setIsDragging] = useState(false);
@@ -24,7 +24,7 @@ export default function FileUploader({ onFileSelect, disabled }: FileUploaderPro
       toast({
         variant: "destructive",
         title: "Unsupported File Format",
-        description: "Please upload an MP3 or M4A audio file.",
+        description: "Please upload an MP3, M4A, WAV, or WEBM audio file.",
       });
     }
   }, [onFileSelect, toast]);
@@ -94,7 +94,7 @@ export default function FileUploader({ onFileSelect, disabled }: FileUploaderPro
         Drop audio file here
       </h3>
       <p className="mt-1 text-muted-foreground">or click to browse</p>
-      <p className="text-xs text-muted-foreground/70 mt-4">Supports: MP3, M4A</p>
+      <p className="text-xs text-muted-foreground/70 mt-4">Supports: MP3, M4A, WAV, WEBM</p>
     </div>
   );
 }
