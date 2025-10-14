@@ -144,46 +144,49 @@ function detectSignalsFromBuffer(
 
 
 function signalsToMorse(signals: Signal[]): string {
-  let morseString = '';
+  if (signals.length === 0) {
+    return '';
+  }
+
+  // Find the shortest 'on' signal duration, which should be our 'dit'
   const onSignals = signals.filter(s => s.type === 'on');
-  
   if (onSignals.length === 0) {
-      return '';
+    return '';
   }
 
   const sortedOnDurations = onSignals.map(s => s.duration).sort((a, b) => a - b);
-  let ditLength = sortedOnDurations[0];
-  
-  if (ditLength < 0.02) { 
-      ditLength = sortedOnDurations.find(d => d > 0.02) || ditLength;
-      if (!ditLength) return '';
-  }
+  // A more robust way to find dit: find the first significant duration
+  const ditLength = sortedOnDurations.find(d => d > 0.02) || 0.05; // Fallback to 50ms
 
+  // Define thresholds based on the dynamic dit length
   const dashThreshold = ditLength * DASH_TO_DIT_RATIO;
   const charSpaceThreshold = ditLength * CHAR_SPACE_TO_DIT_RATIO;
   const wordSpaceThreshold = ditLength * WORD_SPACE_TO_DIT_RATIO;
-  
+
+  let morseString = '';
+
   for (let i = 0; i < signals.length; i++) {
     const signal = signals[i];
-
+    
     if (signal.type === 'on') {
       morseString += signal.duration < dashThreshold ? '.' : '-';
-    } else { // 'off' signal - this is a space
-      const prevSignal = i > 0 ? signals[i-1] : null;
-      const nextSignal = i < signals.length - 1 ? signals[i+1] : null;
-
-      if (prevSignal && prevSignal.type === 'on' && nextSignal && nextSignal.type === 'on') {
+    } else { // 'off' signal (a space)
+      // An 'off' signal is only a separator if it's between two 'on' signals
+      const prevSignalIsOn = i > 0 && signals[i - 1].type === 'on';
+      const nextSignalIsOn = i < signals.length - 1 && signals[i + 1].type === 'on';
+      
+      if (prevSignalIsOn && nextSignalIsOn) {
         if (signal.duration > wordSpaceThreshold) {
           morseString += ' / '; // Word space
         } else if (signal.duration > charSpaceThreshold) {
           morseString += ' '; // Character space
-        } else {
-           // This is a space between dits/dahs within a character
-           morseString += ' '; 
         }
+        // Shorter spaces (between dits and dahs within a character) are implied
+        // and don't need an explicit character in the string. The previous logic added
+        // too many spaces.
       }
     }
   }
 
-  return morseString.replace(/\s\s+/g, ' ').trim();
+  return morseString.trim();
 }
